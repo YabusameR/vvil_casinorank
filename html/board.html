@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>chip ranking</title>
+<style>
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; }
+  body {
+    background: radial-gradient(ellipse at top, #3a1020 0%, #14060c 60%, #070205 100%);
+    color: #f5e9d0; font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Noto Sans JP", sans-serif;
+    box-sizing: border-box; border: 10px solid #b8902f; border-image: linear-gradient(135deg, #f7dd8a, #8a6a1f, #f7dd8a, #8a6a1f) 1;
+    padding: 28px 56px;
+  }
+  h1 { margin: 0; text-align: center; font-size: 54px; letter-spacing: 8px; color: #f7dd8a;
+       text-shadow: 0 0 18px rgba(247, 221, 138, .55), 0 3px 0 #5a3d08; }
+  .sub { text-align: center; font-size: 20px; color: #c9b48a; margin: 4px 0 18px; letter-spacing: 3px; }
+  ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-rows: repeat(10, 1fr); height: 520px; }
+  li { display: flex; align-items: center; gap: 22px; font-size: 32px; border-bottom: 1px solid rgba(247, 221, 138, .15); padding: 0 12px; }
+  li .no { width: 64px; text-align: right; font-weight: 800; color: #c9b48a; font-variant-numeric: tabular-nums; }
+  li .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+  li .mark { margin-right: 8px; }
+  li .amt { font-variant-numeric: tabular-nums; font-weight: 800; color: #f7dd8a; }
+  li.r1 { font-size: 38px; background: linear-gradient(90deg, rgba(247, 221, 138, .22), transparent); }
+  li.r1 .no { color: #ffd84d; } li.r2 .no { color: #e3e8ef; } li.r3 .no { color: #e0a370; }
+  .empty { text-align: center; font-size: 34px; color: #c9b48a; margin-top: 180px; }
+  .dots { position: absolute; left: 0; right: 0; bottom: 30px; text-align: center; }
+  .dots i { display: inline-block; width: 12px; height: 12px; margin: 0 6px; border-radius: 50%; background: rgba(247, 221, 138, .25); }
+  .dots i.on { background: #f7dd8a; }
+  .foot { position: absolute; right: 64px; bottom: 24px; font-size: 18px; color: #9c8a66; }
+</style>
+</head>
+<body>
+<h1 id="title">チップ長者ランキング</h1>
+<div id="sub" class="sub">手持ちチップの枚数 · TOP 10</div>
+<ol id="list"></ol>
+<div id="empty" class="empty">まだチップを持っている人がいません</div>
+<div id="dots" class="dots"></div>
+<div id="foot" class="foot"></div>
+<script>
+const fmt = (n) => Number(n).toLocaleString("ja-JP");
+const VIEWS = [
+  { key: "rows", title: "チップ長者ランキング", sub: "手持ちチップの枚数 · TOP 10", unit: "chips", empty: "まだチップを持っている人がいません" },
+  { key: "money", title: "お金持ちランキング", sub: "現金と銀行の合計額 · TOP 10", unit: "money", empty: "まだお金を持っている人がいません" },
+  { key: "total", title: "総資産ランキング", sub: "チップ＋現金＋銀行＋物件−借金 · TOP 10", unit: "money", empty: "まだ資産を持っている人がいません" },
+  { key: "month", title: "今月の稼ぎランキング", sub: (d) => (d.monthLabel || "今月") + " · 月初からの総資産の増加 · TOP 10", unit: "gain", empty: "今月はまだ稼いだ人がいません" },
+  { key: "last", title: "先月の結果", sub: (d) => (d.lastLabel || "先月") + "の稼ぎランキング（確定）", unit: "gain", empty: "", optional: true },
+];
+let data = null, view = 0, timer = null, every = 15;
+const active = () => VIEWS.filter((v) => !v.optional || (data && (data[v.key] || []).length));
+function show() {
+  if (!data) return;
+  const views = active();
+  if (view >= views.length) view = 0;
+  const v = views[view];
+  document.getElementById("title").textContent = v.title;
+  document.getElementById("sub").textContent = typeof v.sub === "function" ? v.sub(data) : v.sub;
+  document.getElementById("empty").textContent = v.empty;
+  const dots = document.getElementById("dots");
+  dots.replaceChildren(...views.map((_, i) => { const d = document.createElement("i"); if (i === view) d.className = "on"; return d; }));
+  render({ rows: data[v.key], updated: data.updated, unit: v.unit, chipUnit: data.chipUnit });
+}
+function receive(m) {
+  data = m;
+  const s = Math.max(5, Number(m.switch) || 15);
+  if (!timer || s !== every) {
+    every = s;
+    clearInterval(timer);
+    timer = setInterval(() => { view = (view + 1) % active().length; show(); }, every * 1000);
+  }
+  show();
+}
+function render(m) {
+  const list = document.getElementById("list");
+  list.replaceChildren();
+  (m.rows || []).forEach((r, i) => {
+    const li = document.createElement("li");
+    li.className = "r" + (i + 1);
+    const no = Object.assign(document.createElement("span"), { className: "no", textContent: i + 1 });
+    const name = Object.assign(document.createElement("span"), { className: "name" });
+    if (r.mark) {
+      const mk = Object.assign(document.createElement("span"), { className: "mark", textContent: r.mark });
+      mk.style.color = r.color || "#fff";
+      name.append(mk);
+    }
+    name.append(document.createTextNode(r.name || "???"));
+    const amt = Object.assign(document.createElement("span"), { className: "amt", textContent: m.unit === "chips" ? fmt(Math.floor(r.amount / Math.max(1, Number(m.chipUnit) || 10))) + "枚" : (m.unit === "gain" ? "+$" : "$") + fmt(r.amount) });
+    li.append(no, name, amt);
+    list.append(li);
+  });
+  document.getElementById("empty").style.display = (m.rows || []).length ? "none" : "block";
+  if (m.updated) {
+    const d = new Date(m.updated * 1000);
+    document.getElementById("foot").textContent = "更新 " + d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+  }
+}
+window.addEventListener("message", (e) => {
+  let m = e.data;
+  if (typeof m === "string") { try { m = JSON.parse(m); } catch { return; } }
+  if (m && m.type === "rank") receive(m);
+});
+</script>
+</body>
+</html>
